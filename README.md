@@ -1,0 +1,85 @@
+# Customer Value Pipeline
+
+A **Customer Lifetime Value (CLV)** prediction pipeline for e-commerce and subscription businesses. Transforms raw transaction data into actionable customer segments and future revenue forecasts.
+
+## What It Does
+
+1. **Layering** — Segments customers into lifecycle layers (`new`, `growth`, `mature_active`, `risk`) based on recency, frequency, and age.
+2. **Segmentation** — Applies K-Means clustering within each layer using RFM or RFM+C (clumpiness) features.
+3. **Forecasting** — Predicts future orders and revenue per customer using the **BG/NBD** (Beta-Geometric/Negative Binomial Distribution) model for purchase frequency and the **Gamma-Gamma** model for average order value.
+4. **Evaluation** — Compares predictions against holdout data with MAE, RMSE, Lift curves, silhouette scores, and segment revenue separation.
+
+## Architecture
+
+```
+Raw Transactions → Preprocessing → Layering → Segmentation → Forecasting → Evaluation
+```
+
+## Tech Stack
+
+| Category | Technology |
+|----------|-----------|
+| Language | Python 3.14 |
+| Data | pandas, numpy |
+| ML | scikit-learn (K-Means, StandardScaler) |
+| Stats | scipy (MLE optimization) |
+| Viz | matplotlib, seaborn |
+
+## Quick Start
+
+```bash
+# Activate virtual environment
+source .venv/bin/activate
+
+# Run standard experiment
+python experiments/cdnow_temp_visualization.py
+```
+
+With custom parameters:
+
+```bash
+python experiments/cdnow_temp_visualization.py \
+  --data dataset/CDNOW_master.txt \
+  --out outputs/my_run \
+  --calib-end 1997-12-31 \
+  --horizon-days 181
+```
+
+## Library Usage
+
+```python
+from config import PipelineConfig, WindowConfig
+from contracts import RunSpec
+from pipeline import CustomerValuePipeline
+
+cfg = PipelineConfig(
+    window=WindowConfig(calib_end="1997-12-31", horizon_days=181),
+)
+pipeline = CustomerValuePipeline(cfg)
+result = pipeline.fit_predict(raw_transactions_df, RunSpec(
+    name="my_run",
+    segmentation_strategy="hybrid_rfmc",
+    forecast_mode="stratified"
+))
+print(result.metrics)
+```
+
+## Project Structure
+
+```
+├── config.py            # Configuration dataclasses
+├── contracts.py         # Data schemas & contracts
+├── preprocessing.py     # Data cleaning & feature engineering
+├── layering.py          # Lifecycle layer assignment
+├── segmentation.py      # K-Means behavioral clustering
+├── forecasting.py       # BG/NBD + Gamma-Gamma prediction
+├── evaluation.py        # Metrics & experiment comparison
+├── pipeline.py          # Main orchestrator
+├── dataset/             # Transaction data (CDNOW)
+├── experiments/         # Standalone runner scripts
+└── outputs/             # Generated results & plots (gitignored)
+```
+
+## Dataset
+
+Uses the **CDNOW** e-commerce dataset (~70K transactions) for demonstration. Place custom transaction CSVs under `dataset/` with columns: `customer_id`, `order_time`, `order_amount`.

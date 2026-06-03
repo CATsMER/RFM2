@@ -12,6 +12,7 @@ from config import ForecastingConfig
 from contracts import (
     BASE_COLS,
     FORECAST_COLS,
+    BGNBD_ELIGIBLE_ORIGIN_QUALITIES,
     FORECAST_MODES,
     LAYER_COLS,
     LAYER_VALUES,
@@ -56,9 +57,11 @@ class Forecaster:
         _assert_inputs(base_df, layer_df)
         _assert_forecast_mode(spec.forecast_mode)
         merged = _merge_base_layer(base_df, layer_df)
+        eligible = _origin_eligible_mask(merged)
+        fit_df = merged.loc[eligible]
 
-        global_bg = _fit_bgnbd(merged, self.cfg)
-        global_gg = _fit_gamma_gamma(merged, self.cfg)
+        global_bg = _fit_bgnbd(fit_df, self.cfg)
+        global_gg = _fit_gamma_gamma(fit_df, self.cfg)
         diagnostics = [
             _diagnostic_row("BGNBD", "global", "BGNBD:global", global_bg),
             _diagnostic_row("GammaGamma", "global", "GammaGamma:global", global_gg),
@@ -69,7 +72,20 @@ class Forecaster:
 
         if spec.forecast_mode == "stratified":
             for layer in LAYER_VALUES:
-                layer_data = merged.loc[merged["layer"] == layer]
+                layer_all_data = merged.loc[merged["layer"] == layer]
+                layer_data = layer_all_data.loc[_origin_eligible_mask(layer_all_data)]
+
+                if layer == "legacy_unknown":
+                    source = "BGNBD:fallback:legacy_unknown"
+                    bg_fit = _fallback_fit(global_bg.params, layer_all_data, "legacy_unknown uses global fallback")
+                    layer_bg[layer] = {"params": global_bg.params, "source": source, "fit": bg_fit}
+                    diagnostics.append(_diagnostic_row("BGNBD", layer, source, layer_bg[layer]["fit"]))
+
+                    source = "GammaGamma:fallback:legacy_unknown"
+                    gg_fit = _fallback_fit(global_gg.params, layer_all_data, "legacy_unknown uses global fallback")
+                    layer_gg[layer] = {"params": global_gg.params, "source": source, "fit": gg_fit}
+                    diagnostics.append(_diagnostic_row("GammaGamma", layer, source, layer_gg[layer]["fit"]))
+                    continue
 
                 if len(layer_data) >= self.cfg.min_customers_per_layer_bg:
                     bg_fit = _fit_bgnbd(layer_data, self.cfg)
@@ -148,6 +164,8 @@ class Forecaster:
                 order_sources[mask] = bg_artifact["source"]
                 amount_sources[mask] = gg_artifact["source"]
 
+        _apply_origin_fallback_sources(merged, order_sources, amount_sources)
+
         expected_orders = np.nan_to_num(expected_orders, nan=0.0, posinf=0.0, neginf=0.0).clip(min=0.0)
         expected_amount = np.nan_to_num(expected_amount, nan=0.0, posinf=0.0, neginf=0.0).clip(min=0.0)
         expected_revenue = expected_orders * expected_amount
@@ -181,7 +199,20 @@ class Forecaster:
 def _assert_inputs(base_df: pd.DataFrame, layer_df: pd.DataFrame) -> None:
     assert_schema(base_df, BASE_COLS, "base_df", unique_customer=True)
     assert_schema(layer_df, LAYER_COLS, "layer_df", unique_customer=True)
-    assert_has_columns(base_df, ["customer_id", "x", "tx", "T", "avg_repeat_amount", "avg_order_amount"], "base_df")
+    assert_has_columns(
+        base_df,
+        [
+            "customer_id",
+            "x",
+            "tx",
+            "T",
+            "avg_repeat_amount",
+            "avg_order_amount",
+            "origin_quality",
+            "possible_left_censored",
+        ],
+        "base_df",
+    )
 
 
 def _assert_forecast_mode(mode: str) -> None:
@@ -195,6 +226,28 @@ def _merge_base_layer(base_df: pd.DataFrame, layer_df: pd.DataFrame) -> pd.DataF
         missing = merged.loc[merged["layer"].isna(), "customer_id"].head(5).tolist()
         raise ValueError(f"layer_df is missing customers from base_df; examples: {missing}")
     return merged
+
+
+def _origin_eligible_mask(df: pd.DataFrame) -> pd.Series:
+    return df["origin_quality"].isin(BGNBD_ELIGIBLE_ORIGIN_QUALITIES) & (~df["possible_left_censored"].astype(bool))
+
+
+def _apply_origin_fallback_sources(
+    merged: pd.DataFrame,
+    order_sources: np.ndarray,
+    amount_sources: np.ndarray,
+) -> None:
+    eligible = _origin_eligible_mask(merged).to_numpy(dtype=bool)
+    layers = merged["layer"].astype(str).to_numpy(dtype=object)
+    qualities = merged["origin_quality"].astype(str).to_numpy(dtype=object)
+    for idx, is_eligible in enumerate(eligible):
+        if layers[idx] == "legacy_unknown":
+            order_sources[idx] = "BGNBD:fallback:legacy_unknown"
+            amount_sources[idx] = "GammaGamma:fallback:legacy_unknown"
+        elif not is_eligible:
+            quality = qualities[idx]
+            order_sources[idx] = f"BGNBD:fallback:origin_ineligible:{quality}"
+            amount_sources[idx] = f"GammaGamma:fallback:origin_ineligible:{quality}"
 
 
 def _fit_bgnbd(df: pd.DataFrame, cfg: ForecastingConfig) -> _ModelFit:

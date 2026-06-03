@@ -26,5 +26,12 @@ Thumbs.db
 # Project outputs (generated files)
 outputs/
 
+# Downloaded external datasets
+# Use experiments/online_retail_accuracy.py or experiments/dataset_screening.py to download them again.
+dataset/online/*.zip
+dataset/online/*.xlsx
+dataset/raw/
+dataset/derived/
+
 # Misc
 .codex

@@ -17,11 +17,13 @@ class LayerAssigner:
     def fit(self, base_df: pd.DataFrame) -> Self:
         _assert_base_input(base_df)
         self._validate_quantiles()
+        self._validate_left_censored_handling()
 
-        q_a = float(base_df["A"].quantile(self.cfg.new_age_quantile))
-        mature_pool = base_df.loc[base_df["A"] > q_a]
+        threshold_pool = _standard_threshold_pool(base_df, self.cfg.left_censored_handling)
+        q_a = float(threshold_pool["A"].quantile(self.cfg.new_age_quantile))
+        mature_pool = threshold_pool.loc[threshold_pool["A"] > q_a]
         if mature_pool.empty:
-            mature_pool = base_df
+            mature_pool = threshold_pool
 
         q_f = float(mature_pool["F"].quantile(self.cfg.mature_freq_quantile))
         q_rho_low = float(mature_pool["rho"].quantile(self.cfg.active_rho_quantile))
@@ -47,18 +49,20 @@ class LayerAssigner:
         q_rho_low = self.thresholds_["q_rho_low"]
         q_rho_high = self.thresholds_["q_rho_high"]
 
-        is_new = base_df["A"] <= q_a
-        is_risk = (~is_new) & (base_df["rho"] > q_rho_high)
-        is_mature_active = (~is_new) & (base_df["rho"] <= q_rho_low) & (base_df["F"] >= q_f)
+        is_left_censored = _legacy_unknown_mask(base_df, self.cfg.left_censored_handling)
+        is_new = (~is_left_censored) & (base_df["A"] <= q_a)
+        is_risk = (~is_left_censored) & (~is_new) & (base_df["rho"] > q_rho_high)
+        is_mature_active = (~is_left_censored) & (~is_new) & (base_df["rho"] <= q_rho_low) & (base_df["F"] >= q_f)
 
         layer = np.select(
-            [is_new, is_risk, is_mature_active],
-            ["new", "risk", "mature_active"],
+            [is_left_censored, is_new, is_risk, is_mature_active],
+            ["legacy_unknown", "new", "risk", "mature_active"],
             default="growth",
         )
         reason = np.select(
-            [is_new, is_risk, is_mature_active],
+            [is_left_censored, is_new, is_risk, is_mature_active],
             [
+                "possible_left_censored and handled as legacy_unknown",
                 "A <= q_A",
                 "A > q_A and rho > q_rho_high",
                 "A > q_A and rho <= q_rho_low and F >= q_F",
@@ -97,10 +101,27 @@ class LayerAssigner:
         if invalid:
             raise ValueError(f"Layering quantiles must be in [0, 1]; invalid values: {invalid}")
 
+    def _validate_left_censored_handling(self) -> None:
+        if self.cfg.left_censored_handling not in {"legacy_unknown", "standard"}:
+            raise ValueError("left_censored_handling must be 'legacy_unknown' or 'standard'")
+
 
 def _assert_base_input(base_df: pd.DataFrame) -> None:
-    assert_has_columns(base_df, ["customer_id", "A", "F", "rho"], "base_df")
+    assert_has_columns(base_df, ["customer_id", "A", "F", "rho", "possible_left_censored"], "base_df")
     assert_schema(base_df, BASE_COLS, "base_df", unique_customer=True)
+
+
+def _standard_threshold_pool(base_df: pd.DataFrame, left_censored_handling: str) -> pd.DataFrame:
+    if left_censored_handling != "legacy_unknown":
+        return base_df
+    pool = base_df.loc[~base_df["possible_left_censored"].astype(bool)]
+    return pool if not pool.empty else base_df
+
+
+def _legacy_unknown_mask(base_df: pd.DataFrame, left_censored_handling: str) -> pd.Series:
+    if left_censored_handling != "legacy_unknown":
+        return pd.Series(False, index=base_df.index)
+    return base_df["possible_left_censored"].astype(bool)
 
 
 def _build_layer_diagnostics(layer_df: pd.DataFrame) -> pd.DataFrame:

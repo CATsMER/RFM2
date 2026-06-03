@@ -4,15 +4,16 @@ A **Customer Lifetime Value (CLV)** prediction pipeline for e-commerce and subsc
 
 ## What It Does
 
-1. **Layering** — Segments customers into lifecycle layers (`new`, `growth`, `mature_active`, `risk`) based on recency, frequency, and age.
-2. **Segmentation** — Applies K-Means clustering within each layer using RFM or RFM+C (clumpiness) features.
-3. **Forecasting** — Predicts future orders and revenue per customer using the **BG/NBD** (Beta-Geometric/Negative Binomial Distribution) model for purchase frequency and the **Gamma-Gamma** model for average order value.
-4. **Evaluation** — Compares predictions against holdout data with MAE, RMSE, Lift curves, silhouette scores, and segment revenue separation.
+1. **Origin policy** — Makes the customer lifecycle origin explicit (`cohort_first_observed`, provided origin fields, or washout-based left-censoring diagnostics).
+2. **Layering** — Segments customers into lifecycle layers (`new`, `growth`, `mature_active`, `risk`, plus optional `legacy_unknown`) based on recency, frequency, and age.
+3. **Segmentation** — Applies K-Means clustering within each layer using RFM or RFM+C (clumpiness) features.
+4. **Forecasting** — Predicts future orders and revenue per customer using the **BG/NBD** (Beta-Geometric/Negative Binomial Distribution) model for purchase frequency and the **Gamma-Gamma** model for average order value.
+5. **Evaluation** — Compares predictions against holdout data with MAE, RMSE, Lift curves, silhouette scores, segment revenue separation, and strict-origin metrics when applicable.
 
 ## Architecture
 
 ```
-Raw Transactions → Preprocessing → Layering → Segmentation → Forecasting → Evaluation
+Raw Transactions → Preprocessing + Origin Resolution → Layering → Segmentation → Forecasting → Evaluation
 ```
 
 ## Tech Stack
@@ -53,7 +54,11 @@ from contracts import RunSpec
 from pipeline import CustomerValuePipeline
 
 cfg = PipelineConfig(
-    window=WindowConfig(calib_end="1997-12-31", horizon_days=181),
+    window=WindowConfig(
+        calib_end="1997-12-31",
+        horizon_days=181,
+        origin_policy="cohort_first_observed",  # default for CDNOW-style cohort data
+    ),
 )
 pipeline = CustomerValuePipeline(cfg)
 result = pipeline.fit_predict(raw_transactions_df, RunSpec(
@@ -83,3 +88,11 @@ print(result.metrics)
 ## Dataset
 
 Uses the **CDNOW** e-commerce dataset (~70K transactions) for demonstration. Place custom transaction CSVs under `dataset/` with columns: `customer_id`, `order_time`, `order_amount`.
+
+Candidate datasets can be screened with:
+
+```bash
+python experiments/dataset_screening.py
+```
+
+The screening runner keeps raw archives under `dataset/raw/` or existing dataset folders, writes normalized test transactions and per-dataset metrics under `outputs/dataset_screening/<run_id>/`, and maintains `outputs/dataset_screening/latest_manifest.csv` plus `latest_screening_summary.csv`. Kaggle and gated dunnhumby sources are skipped with a clear reason unless their archives are already present locally.

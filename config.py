@@ -10,6 +10,10 @@ import pandas as pd
 class WindowConfig:
     calib_end: pd.Timestamp | str
     horizon_days: int
+    calib_start: pd.Timestamp | str | None = None
+    origin_policy: str = "cohort_first_observed"
+    origin_col: str | None = None
+    washout_days: int = 90
 
 
 @dataclass(frozen=True)
@@ -25,6 +29,7 @@ class LayeringConfig:
     mature_freq_quantile: float = 0.75
     active_rho_quantile: float = 0.35
     risk_rho_quantile: float = 0.80
+    left_censored_handling: str = "legacy_unknown"
 
 
 @dataclass(frozen=True)

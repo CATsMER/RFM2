@@ -8,6 +8,7 @@ import pandas as pd
 
 from config import PipelineConfig
 from contracts import (
+    BGNBD_ELIGIBLE_ORIGIN_QUALITIES,
     FORECAST_COLS,
     LAYER_COLS,
     SEGMENT_COLS,
@@ -66,8 +67,8 @@ class CustomerValuePipeline:
         segment_output = self.segmenter_.transform(base_df, layer_output.data)
         forecast_output = self.forecaster_.predict(base_df, layer_output.data, split.horizon_days)
         truth_df = build_holdout_truth(split.holdout_txn, split.customer_universe)
-        result_df = _merge_outputs(layer_output.data, segment_output.data, forecast_output.data)
-        diagnostics = _build_diagnostics(split, layer_output, segment_output, forecast_output)
+        result_df = _merge_outputs(base_df, layer_output.data, segment_output.data, forecast_output.data)
+        diagnostics = _build_diagnostics(split, base_df, layer_output, segment_output, forecast_output)
 
         run = RunResult(
             spec=self.spec_,
@@ -117,7 +118,13 @@ class CustomerValuePipeline:
     def _prepare_base(self, raw_txn_df: pd.DataFrame) -> tuple[pd.DataFrame, Any, pd.DataFrame]:
         txn = prepare_transactions(raw_txn_df, self.cfg.preprocessing)
         split = split_transactions(txn, self.cfg.window)
-        base_df = build_customer_base(split.calib_txn, split.calib_end, self.cfg.preprocessing.eps)
+        base_df = build_customer_base(
+            split.calib_txn,
+            split.calib_end,
+            self.cfg.preprocessing.eps,
+            window_cfg=self.cfg.window,
+            calib_start=split.calib_start,
+        )
         return txn, split, base_df
 
 
@@ -238,24 +245,42 @@ def build_plot_payloads(run_result: RunResult) -> dict[str, PlotPayload]:
 
 
 def _merge_outputs(
+    base_df: pd.DataFrame,
     layer_df: pd.DataFrame,
     segment_df: pd.DataFrame,
     forecast_df: pd.DataFrame,
 ) -> pd.DataFrame:
+    origin_cols = [
+        "customer_id",
+        "origin_policy",
+        "origin_quality",
+        "possible_left_censored",
+        "first_observed_order_time",
+        "origin_time",
+    ]
+    assert_schema(base_df, origin_cols, "base_df", unique_customer=True)
     assert_schema(layer_df, LAYER_COLS, "layer_df", unique_customer=True)
     assert_schema(segment_df, SEGMENT_COLS, "segment_df", unique_customer=True)
     assert_schema(forecast_df, FORECAST_COLS, "forecast_df", unique_customer=True)
 
-    result = layer_df.merge(segment_df, on="customer_id", how="inner", validate="one_to_one")
+    result = base_df.loc[:, origin_cols].merge(layer_df, on="customer_id", how="inner", validate="one_to_one")
+    result = result.merge(segment_df, on="customer_id", how="inner", validate="one_to_one")
     result = result.merge(forecast_df, on="customer_id", how="inner", validate="one_to_one")
     if len(result) != len(layer_df):
         raise ValueError("Final result merge lost customers")
     return result
 
 
-def _build_diagnostics(split: Any, layer_output: Any, segment_output: Any, forecast_output: Any) -> dict[str, Any]:
+def _build_diagnostics(
+    split: Any,
+    base_df: pd.DataFrame,
+    layer_output: Any,
+    segment_output: Any,
+    forecast_output: Any,
+) -> dict[str, Any]:
     return {
         "split": {
+            "calib_start": split.calib_start,
             "calib_end": split.calib_end,
             "holdout_end": split.holdout_end,
             "horizon_days": split.horizon_days,
@@ -263,10 +288,34 @@ def _build_diagnostics(split: Any, layer_output: Any, segment_output: Any, forec
             "n_holdout_transactions": len(split.holdout_txn),
             "n_customers": len(split.customer_universe),
         },
+        "origin": _build_origin_diagnostics(base_df, layer_output.data),
         "layer": layer_output.diagnostics,
         "layer_thresholds": layer_output.thresholds,
         "segmentation": segment_output.diagnostics,
         "forecasting": forecast_output.diagnostics,
+    }
+
+
+def _build_origin_diagnostics(base_df: pd.DataFrame, layer_df: pd.DataFrame) -> dict[str, Any]:
+    eligible = base_df["origin_quality"].isin(BGNBD_ELIGIBLE_ORIGIN_QUALITIES) & (
+        ~base_df["possible_left_censored"].astype(bool)
+    )
+    joined = base_df[["customer_id"]].merge(layer_df[["customer_id", "layer"]], on="customer_id", how="left")
+    origin_policy = base_df["origin_policy"].dropna().astype(str)
+    policy_value = origin_policy.iloc[0] if not origin_policy.empty and origin_policy.nunique() == 1 else "mixed"
+    return {
+        "origin_policy": policy_value,
+        "n_customers_total": int(len(base_df)),
+        "n_customers_by_origin_quality": base_df["origin_quality"].value_counts(dropna=False).to_dict(),
+        "share_possible_left_censored": float(base_df["possible_left_censored"].astype(bool).mean()) if not base_df.empty else 0.0,
+        "n_customers_used_for_bgnbd": int(eligible.sum()),
+        "n_customers_excluded_from_bgnbd": int((~eligible).sum()),
+        "n_customers_in_legacy_unknown": int((joined["layer"] == "legacy_unknown").sum()),
+        "min_origin_time": base_df["origin_time"].min(),
+        "max_origin_time": base_df["origin_time"].max(),
+        "median_customer_age_days": float(base_df["A"].median()) if not base_df.empty else np.nan,
+        "median_recency_days": float(base_df["R"].median()) if not base_df.empty else np.nan,
+        "median_relative_recency": float(base_df["rho"].median()) if not base_df.empty else np.nan,
     }
 
 

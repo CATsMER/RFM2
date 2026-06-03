@@ -10,6 +10,11 @@ RAW_TXN_COLS = ["customer_id", "order_time", "order_amount"]
 
 BASE_COLS = [
     "customer_id",
+    "origin_policy",
+    "origin_quality",
+    "possible_left_censored",
+    "first_observed_order_time",
+    "origin_time",
     "first_order_time",
     "last_order_time",
     "F",
@@ -40,9 +45,29 @@ FORECAST_COLS = [
 
 TRUTH_COLS = ["customer_id", "actual_orders_h", "actual_revenue_h"]
 
-LAYER_VALUES = ("new", "growth", "mature_active", "risk")
+STANDARD_LAYER_VALUES = ("new", "growth", "mature_active", "risk")
+LAYER_VALUES = (*STANDARD_LAYER_VALUES, "legacy_unknown")
 SEGMENTATION_STRATEGIES = ("rfm_baseline", "hybrid_rfmc")
 FORECAST_MODES = ("global", "stratified")
+ORIGIN_POLICIES = (
+    "cohort_first_observed",
+    "provided_true_first_purchase",
+    "provided_registration_proxy",
+    "observed_with_washout",
+)
+ORIGIN_QUALITIES = (
+    "observed_true_first_purchase",
+    "provided_true_first_purchase",
+    "provided_registration_proxy",
+    "observed_after_washout",
+    "possible_left_censored",
+    "unknown",
+)
+BGNBD_ELIGIBLE_ORIGIN_QUALITIES = (
+    "observed_true_first_purchase",
+    "provided_true_first_purchase",
+    "observed_after_washout",
+)
 
 
 @dataclass(frozen=True)
@@ -50,6 +75,7 @@ class SplitBundle:
     calib_txn: pd.DataFrame
     holdout_txn: pd.DataFrame
     customer_universe: pd.Index
+    calib_start: pd.Timestamp
     calib_end: pd.Timestamp
     holdout_end: pd.Timestamp
     horizon_days: int

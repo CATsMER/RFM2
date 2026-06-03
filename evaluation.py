@@ -5,7 +5,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from contracts import FORECAST_COLS, SEGMENT_COLS, TRUTH_COLS, RunResult, assert_has_columns, assert_schema
+from contracts import BGNBD_ELIGIBLE_ORIGIN_QUALITIES, FORECAST_COLS, SEGMENT_COLS, TRUTH_COLS, RunResult, assert_has_columns, assert_schema
 
 
 def evaluate_run(run: RunResult) -> dict[str, Any]:
@@ -30,6 +30,7 @@ def evaluate_run(run: RunResult) -> dict[str, Any]:
         "segment_revenue_separation": _segment_revenue_separation(joined),
         "segment_revenue_summary": _segment_revenue_summary(joined),
     }
+    metrics.update(_strict_origin_metrics(joined))
     return metrics
 
 
@@ -92,6 +93,36 @@ def _join_prediction_truth(run: RunResult) -> pd.DataFrame:
     if len(joined) != len(run.result_df):
         raise ValueError("truth_df must contain one row for every customer in result_df")
     return joined
+
+
+def _strict_origin_metrics(df: pd.DataFrame) -> dict[str, float | int]:
+    required = {"origin_quality", "possible_left_censored"}
+    if not required.issubset(df.columns):
+        return {}
+    strict = df.loc[
+        df["origin_quality"].isin(BGNBD_ELIGIBLE_ORIGIN_QUALITIES) & (~df["possible_left_censored"].astype(bool))
+    ]
+    if strict.empty:
+        return {
+            "n_eval_customers_strict_origin": 0,
+            "MAE_orders_strict_origin": float("nan"),
+            "RMSE_orders_strict_origin": float("nan"),
+            "MAE_revenue_strict_origin": float("nan"),
+            "RMSE_revenue_strict_origin": float("nan"),
+            "Lift@10%_strict_origin": float("nan"),
+            "Lift@20%_strict_origin": float("nan"),
+        }
+    order_error = strict["expected_orders_h"] - strict["actual_orders_h"]
+    revenue_error = strict["expected_revenue_h"] - strict["actual_revenue_h"]
+    return {
+        "n_eval_customers_strict_origin": int(len(strict)),
+        "MAE_orders_strict_origin": float(np.mean(np.abs(order_error))),
+        "RMSE_orders_strict_origin": float(np.sqrt(np.mean(np.square(order_error)))),
+        "MAE_revenue_strict_origin": float(np.mean(np.abs(revenue_error))),
+        "RMSE_revenue_strict_origin": float(np.sqrt(np.mean(np.square(revenue_error)))),
+        "Lift@10%_strict_origin": _lift_at(strict, 0.10),
+        "Lift@20%_strict_origin": _lift_at(strict, 0.20),
+    }
 
 
 def _lift_at(df: pd.DataFrame, fraction: float) -> float:

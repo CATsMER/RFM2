@@ -63,7 +63,13 @@ def main() -> None:
 
     txn = prepare_transactions(raw, cfg.preprocessing)
     split = split_transactions(txn, cfg.window)
-    base = build_customer_base(split.calib_txn, split.calib_end, cfg.preprocessing.eps)
+    base = build_customer_base(
+        split.calib_txn,
+        split.calib_end,
+        cfg.preprocessing.eps,
+        window_cfg=cfg.window,
+        calib_start=split.calib_start,
+    )
     run = run_from_dataframe(raw, spec, cfg)
     full = (
         base.merge(run.result_df, on="customer_id", how="inner", validate="one_to_one")

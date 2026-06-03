@@ -20,17 +20,22 @@ Raw Transactions → Preprocessing + Origin Resolution → Layering → Segmenta
 
 | Category | Technology |
 |----------|-----------|
-| Language | Python 3.14 |
+| Language | Python 3.11+ (validated with Python 3.14) |
 | Data | pandas, numpy |
 | ML | scikit-learn (K-Means, StandardScaler) |
 | Stats | scipy (MLE optimization) |
 | Viz | matplotlib, seaborn |
+| Excel IO | openpyxl |
 
 ## Quick Start
 
 ```bash
-# Activate virtual environment
+# Create and activate a virtual environment
+python -m venv .venv
 source .venv/bin/activate
+
+# Install runtime dependencies
+pip install -r requirements.txt
 
 # Run standard experiment
 python experiments/cdnow_temp_visualization.py
@@ -69,9 +74,16 @@ result = pipeline.fit_predict(raw_transactions_df, RunSpec(
 print(result.metrics)
 ```
 
+## Testing
+
+```bash
+python -m unittest discover -s tests -v
+```
+
 ## Project Structure
 
 ```
+├── requirements.txt     # Runtime dependencies
 ├── config.py            # Configuration dataclasses
 ├── contracts.py         # Data schemas & contracts
 ├── preprocessing.py     # Data cleaning & feature engineering

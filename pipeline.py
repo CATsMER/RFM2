@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import asdict, is_dataclass
+from dataclasses import asdict, is_dataclass, replace
 from typing import Any, Mapping, Sequence
 
 import numpy as np
@@ -17,6 +17,7 @@ from contracts import (
     RunSpec,
     assert_schema,
 )
+from diagnostics import build_dataset_diagnostics
 from evaluation import build_experiment_report, compare_runs, evaluate_run
 from forecasting import Forecaster
 from layering import LayerAssigner
@@ -46,8 +47,9 @@ class CustomerValuePipeline:
         segmenter = Segmenter(self.cfg.segmentation)
         segmenter.fit(base_df, layer_output.data, spec)
 
+        calibration_artifact = self._fit_forecast_validation_calibration(txn, split, spec)
         forecaster = Forecaster(self.cfg.forecasting)
-        forecaster.fit(base_df, layer_output.data, spec)
+        forecaster.fit(base_df, layer_output.data, spec, calibration_artifact=calibration_artifact)
 
         self.spec_ = spec
         self.layer_assigner_ = layer_assigner
@@ -62,13 +64,13 @@ class CustomerValuePipeline:
         if self.spec_ is None or self.layer_assigner_ is None or self.segmenter_ is None or self.forecaster_ is None:
             raise RuntimeError("CustomerValuePipeline must be fitted before predict")
 
-        _, split, base_df = self._prepare_base(raw_txn_df)
+        txn, split, base_df = self._prepare_base(raw_txn_df)
         layer_output = self.layer_assigner_.transform(base_df)
         segment_output = self.segmenter_.transform(base_df, layer_output.data)
         forecast_output = self.forecaster_.predict(base_df, layer_output.data, split.horizon_days)
         truth_df = build_holdout_truth(split.holdout_txn, split.customer_universe)
         result_df = _merge_outputs(base_df, layer_output.data, segment_output.data, forecast_output.data)
-        diagnostics = _build_diagnostics(split, base_df, layer_output, segment_output, forecast_output)
+        diagnostics = _build_diagnostics(txn, split, base_df, truth_df, layer_output, segment_output, forecast_output)
 
         run = RunResult(
             spec=self.spec_,
@@ -126,6 +128,132 @@ class CustomerValuePipeline:
             calib_start=split.calib_start,
         )
         return txn, split, base_df
+
+    def _fit_forecast_validation_calibration(self, txn: pd.DataFrame, split: Any, spec: RunSpec) -> dict[str, Any]:
+        forecast_cfg = self.cfg.forecasting
+        if not forecast_cfg.enable_validation_calibration:
+            return _disabled_validation_calibration("disabled_by_config")
+
+        span_days = int((pd.Timestamp(split.calib_end) - pd.Timestamp(split.calib_start)).days)
+        validation_days = min(
+            int(split.horizon_days),
+            max(14, int(round(span_days * float(forecast_cfg.validation_calibration_fraction)))),
+        )
+        inner_calib_end = pd.Timestamp(split.calib_end) - pd.Timedelta(days=validation_days)
+        if validation_days <= 0 or inner_calib_end <= pd.Timestamp(split.calib_start):
+            return _disabled_validation_calibration("calibration_window_too_short")
+
+        inner_window = replace(self.cfg.window, calib_end=inner_calib_end, horizon_days=validation_days)
+        try:
+            inner_split = split_transactions(txn, inner_window)
+            inner_base = build_customer_base(
+                inner_split.calib_txn,
+                inner_split.calib_end,
+                self.cfg.preprocessing.eps,
+                window_cfg=inner_window,
+                calib_start=inner_split.calib_start,
+            )
+        except ValueError as exc:
+            return _disabled_validation_calibration(f"inner_window_unusable:{exc}")
+
+        if len(inner_base) < forecast_cfg.min_validation_customers_for_calibration:
+            return _disabled_validation_calibration("too_few_validation_customers")
+
+        inner_layer = LayerAssigner(self.cfg.layering).fit_transform(inner_base)
+        inner_truth = build_holdout_truth(inner_split.holdout_txn, inner_split.customer_universe)
+        inner_forecast = (
+            Forecaster(forecast_cfg)
+            .fit(inner_base, inner_layer.data, spec, calibration_artifact=_disabled_validation_calibration("inner_fit"))
+            .predict(inner_base, inner_layer.data, validation_days)
+        )
+        joined = (
+            inner_forecast.data.merge(inner_truth, on="customer_id", how="inner", validate="one_to_one")
+            .merge(inner_layer.data[["customer_id", "layer"]], on="customer_id", how="inner", validate="one_to_one")
+        )
+        return _build_validation_calibration(joined, validation_days, forecast_cfg)
+
+
+def _disabled_validation_calibration(reason: str) -> dict[str, Any]:
+    return {
+        "enabled": False,
+        "reason": reason,
+        "method": "none",
+        "global": {"order_scale": 1.0, "amount_scale": 1.0},
+        "layers": {},
+    }
+
+
+def _build_validation_calibration(joined: pd.DataFrame, validation_days: int, forecast_cfg: Any) -> dict[str, Any]:
+    global_stats = _calibration_stats(joined, forecast_cfg)
+    if not _calibration_stats_is_usable(global_stats, forecast_cfg.min_validation_actual_orders_for_calibration):
+        return _disabled_validation_calibration("insufficient_validation_signal")
+
+    layer_stats: dict[str, dict[str, Any]] = {}
+    if forecast_cfg.validation_calibration_scope == "layer":
+        for layer, layer_df in joined.groupby("layer", sort=False):
+            stats = _calibration_stats(layer_df, forecast_cfg)
+            if (
+                int(stats["n_customers"]) >= forecast_cfg.min_validation_customers_per_layer
+                and _calibration_stats_is_usable(stats, forecast_cfg.min_validation_actual_orders_for_calibration)
+            ):
+                layer_stats[str(layer)] = stats
+
+    return {
+        "enabled": True,
+        "method": "inner_validation_ratio",
+        "scope": forecast_cfg.validation_calibration_scope,
+        "validation_horizon_days": int(validation_days),
+        "clip_bounds": list(forecast_cfg.calibration_scale_clip),
+        "global": global_stats,
+        "layers": layer_stats,
+    }
+
+
+def _calibration_stats(df: pd.DataFrame, forecast_cfg: Any) -> dict[str, Any]:
+    actual_orders = float(pd.to_numeric(df["actual_orders_h"], errors="coerce").fillna(0.0).sum())
+    predicted_orders = float(pd.to_numeric(df["expected_orders_h"], errors="coerce").fillna(0.0).sum())
+    actual_revenue = float(pd.to_numeric(df["actual_revenue_h"], errors="coerce").fillna(0.0).sum())
+    predicted_revenue = float(pd.to_numeric(df["expected_revenue_h"], errors="coerce").fillna(0.0).sum())
+    raw_order_scale = _safe_ratio(actual_orders, predicted_orders, forecast_cfg.eps)
+    order_scale = _bounded_scale(actual_orders, predicted_orders, forecast_cfg) if forecast_cfg.calibrate_orders_with_validation else 1.0
+    actual_aov = actual_revenue / actual_orders if actual_orders > forecast_cfg.eps else np.nan
+    predicted_aov = predicted_revenue / predicted_orders if predicted_orders > forecast_cfg.eps else np.nan
+    raw_amount_scale = _safe_ratio(actual_aov, predicted_aov, forecast_cfg.eps)
+    amount_scale = _bounded_scale(actual_aov, predicted_aov, forecast_cfg) if forecast_cfg.calibrate_amounts_with_validation else 1.0
+    return {
+        "n_customers": int(len(df)),
+        "actual_orders": actual_orders,
+        "predicted_orders": predicted_orders,
+        "actual_revenue": actual_revenue,
+        "predicted_revenue": predicted_revenue,
+        "raw_order_scale": raw_order_scale,
+        "raw_amount_scale": raw_amount_scale,
+        "order_scale": order_scale,
+        "amount_scale": amount_scale,
+    }
+
+
+def _calibration_stats_is_usable(stats: dict[str, Any], min_actual_orders: int) -> bool:
+    return (
+        int(stats.get("n_customers", 0)) > 0
+        and float(stats.get("actual_orders", 0.0)) >= float(min_actual_orders)
+        and np.isfinite(float(stats.get("predicted_orders", np.nan)))
+        and float(stats.get("predicted_orders", 0.0)) > 0.0
+    )
+
+
+def _bounded_scale(numerator: float, denominator: float, forecast_cfg: Any) -> float:
+    ratio = _safe_ratio(numerator, denominator, forecast_cfg.eps)
+    if not np.isfinite(ratio):
+        return 1.0
+    lo, hi = forecast_cfg.calibration_scale_clip
+    return float(np.clip(ratio, float(lo), float(hi)))
+
+
+def _safe_ratio(numerator: float, denominator: float, eps: float) -> float:
+    if not np.isfinite(numerator) or not np.isfinite(denominator) or denominator <= eps:
+        return float("nan")
+    return float(numerator / denominator)
 
 
 def run_from_dataframe(df: pd.DataFrame, spec: RunSpec, cfg: PipelineConfig) -> RunResult:
@@ -272,8 +400,10 @@ def _merge_outputs(
 
 
 def _build_diagnostics(
+    txn: pd.DataFrame,
     split: Any,
     base_df: pd.DataFrame,
+    truth_df: pd.DataFrame,
     layer_output: Any,
     segment_output: Any,
     forecast_output: Any,
@@ -288,11 +418,13 @@ def _build_diagnostics(
             "n_holdout_transactions": len(split.holdout_txn),
             "n_customers": len(split.customer_universe),
         },
+        "dataset": build_dataset_diagnostics(txn, split, base_df, truth_df),
         "origin": _build_origin_diagnostics(base_df, layer_output.data),
         "layer": layer_output.diagnostics,
         "layer_thresholds": layer_output.thresholds,
         "segmentation": segment_output.diagnostics,
         "forecasting": forecast_output.diagnostics,
+        "forecast_calibration": forecast_output.artifacts.get("calibration", _disabled_validation_calibration("not_available")),
     }
 
 

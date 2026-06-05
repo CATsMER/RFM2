@@ -49,6 +49,18 @@ class ForecastingConfig:
     min_repeat_customers_per_layer_gg: int = 30
     maxiter: int = 1000
     eps: float = 1e-8
+    amount_winsorize_quantile: float | None = None
+    empirical_fallback_prior_days: float = 30.0
+    empirical_fallback_prior_orders: float = 3.0
+    enable_validation_calibration: bool = True
+    validation_calibration_scope: str = "global"
+    validation_calibration_fraction: float = 0.20
+    calibrate_orders_with_validation: bool = False
+    calibrate_amounts_with_validation: bool = True
+    min_validation_customers_for_calibration: int = 50
+    min_validation_customers_per_layer: int = 30
+    min_validation_actual_orders_for_calibration: int = 10
+    calibration_scale_clip: Tuple[float, float] = (0.05, 5.0)
 
 
 @dataclass(frozen=True)

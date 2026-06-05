@@ -16,6 +16,7 @@ import pandas as pd
 from config import ForecastingConfig, LayeringConfig, PipelineConfig, SegmentationConfig, WindowConfig
 from contracts import RunSpec
 from pipeline import CustomerValuePipeline
+from sensitivity import run_monetary_sensitivity, run_washout_sensitivity
 
 
 UCI_ONLINE_RETAIL_URL = "https://archive.ics.uci.edu/static/public/352/online+retail.zip"
@@ -32,6 +33,7 @@ def main() -> None:
     parser.add_argument("--washout-days", type=int, default=60)
     parser.add_argument("--maxiter", type=int, default=100)
     parser.add_argument("--limit-customers", type=int, default=None, help="Optional deterministic customer limit for quick tests.")
+    parser.add_argument("--run-sensitivity", action="store_true", help="Also write washout and monetary robustness tables.")
     args = parser.parse_args()
 
     args.out.mkdir(parents=True, exist_ok=True)
@@ -108,6 +110,32 @@ def main() -> None:
 
     summary = pd.DataFrame(summary_rows)
     summary.to_csv(args.out / "accuracy_summary.csv", index=False)
+
+    if args.run_sensitivity:
+        sensitivity_cfg = PipelineConfig(
+            window=WindowConfig(
+                calib_end=args.calib_end,
+                horizon_days=args.horizon_days,
+                origin_policy="observed_with_washout",
+                washout_days=args.washout_days,
+            ),
+            layering=LayeringConfig(left_censored_handling="legacy_unknown"),
+            segmentation=SegmentationConfig(min_customers_to_cluster=120, min_cluster_size=30),
+            forecasting=ForecastingConfig(
+                min_customers_per_layer_bg=120,
+                min_repeat_customers_per_layer_gg=40,
+                maxiter=args.maxiter,
+            ),
+        )
+        washout_sensitivity = run_washout_sensitivity(raw, sensitivity_cfg, washout_days=(30, 60, 90, 180), spec=run_spec)
+        monetary_sensitivity = run_monetary_sensitivity(raw, sensitivity_cfg, winsorize_quantiles=(None, 0.99, 0.995), spec=run_spec)
+        washout_sensitivity.to_csv(args.out / "washout_sensitivity.csv", index=False)
+        monetary_sensitivity.to_csv(args.out / "monetary_sensitivity.csv", index=False)
+        print("\nWashout sensitivity:")
+        print(washout_sensitivity.to_string(index=False))
+        print("\nMonetary sensitivity:")
+        print(monetary_sensitivity.to_string(index=False))
+
     print(summary.to_string(index=False))
     print(f"outputs={args.out}")
 

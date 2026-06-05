@@ -1,0 +1,44 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "customer-value-pipeline"
+version = "0.1.0"
+description = "Assumption-aware CLV pipeline with RFM/RFMC segmentation, BG/NBD + Gamma-Gamma, routed fallbacks, and evaluation utilities."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+  "numpy>=2.0",
+  "pandas>=2.2",
+  "scipy>=1.13",
+  "scikit-learn>=1.4",
+  "matplotlib>=3.8",
+  "seaborn>=0.13",
+  "openpyxl>=3.1",
+]
+
+[project.scripts]
+clv-cdnow = "experiments.cdnow_temp_visualization:main"
+clv-cdnow-smoke = "experiments.cdnow_smoke:main"
+clv-online-retail = "experiments.online_retail_accuracy:main"
+clv-screen-datasets = "experiments.dataset_screening:main"
+
+[tool.setuptools]
+py-modules = [
+  "baselines",
+  "bgbb",
+  "config",
+  "contracts",
+  "diagnostics",
+  "evaluation",
+  "forecasting",
+  "hurdle",
+  "layering",
+  "pipeline",
+  "preprocessing",
+  "routed",
+  "segmentation",
+  "sensitivity",
+]
+packages = ["experiments"]

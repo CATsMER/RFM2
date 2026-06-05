@@ -88,6 +88,7 @@ Diagnostics:
 - predicted/actual total orders ratio.
 - predicted/actual total revenue ratio.
 - Spearman correlation between predicted and actual revenue.
+- repeat-purchase AUC / PR-AUC, Brier score, and repeat-probability calibration error.
 - `Lift@10%`, `Lift@20%`, and top-k revenue capture.
 - strict-origin versions of the same metrics.
 
@@ -120,7 +121,8 @@ Model:
 Report:
 
 - full metrics and strict-origin metrics;
-- lift and revenue calibration.
+- lift and revenue calibration;
+- washout sensitivity for finite-window data, e.g. 30 / 60 / 90 / 180 days.
 
 ### Route B: Robust monetary CLV
 
@@ -140,7 +142,8 @@ Report:
 
 - raw revenue metrics;
 - robust revenue metrics;
-- impact of clipping/log transform on top-k ranking and total revenue calibration.
+- impact of clipping/log transform on top-k ranking and total revenue calibration;
+- a sensitivity table, e.g. raw / P99 / P99.5, so that heavy-tail conclusions do not depend on one arbitrary cutoff.
 
 ### Route C: Sparse-repeat / one-shot dominated CLV
 
@@ -162,8 +165,9 @@ Model changes:
 Report:
 
 - repeat classification AUC / PR-AUC;
+- Brier score and calibration error for repeat probability;
 - top-k capture;
-- calibration of repeat probability;
+- calibration curve of repeat probability;
 - MAE only as a secondary metric.
 
 ### Route D: High left-censoring / legacy-heavy data
@@ -205,6 +209,27 @@ Report:
 - aggregation rule;
 - number of proxy orders;
 - sensitivity to alternative aggregation windows.
+
+### Route F: Discrete-time / binary-incidence repeat behavior
+
+Use when:
+
+- customer activity is naturally observed as regular opportunities, such as weekly, monthly, campaign, or annual response windows;
+- within-period multiplicity is low enough that purchase incidence is close to binary;
+- a continuous-time Poisson flow assumption is harder to defend than a period-by-period incidence view.
+
+Model changes:
+
+- replace the continuous-time BG/NBD order model with a discrete-time BG/BB order model;
+- keep the monetary component and origin diagnostics separate from the order-incidence choice;
+- report the selected period length and the share of customer-periods that remain binary after aggregation.
+
+Report:
+
+- selected period length;
+- binary-incidence share;
+- customer share with multiple orders in the same period;
+- comparison against the continuous-time route on the same holdout window.
 
 ## Recommended implementation roadmap
 

@@ -19,21 +19,10 @@ import seaborn as sns
 from sklearn.decomposition import PCA
 from sklearn.preprocessing import StandardScaler
 
-from config import (
-    ForecastingConfig,
-    LayeringConfig,
-    PipelineConfig,
-    PreprocessingConfig,
-    SegmentationConfig,
-    WindowConfig,
-)
 from contracts import RunSpec
+from experiments.cdnow_common import DEFAULT_DATA_PATH, DEFAULT_OUTPUT_DIR, build_cdnow_config, load_cdnow
 from pipeline import build_plot_payloads, run_from_dataframe
 from preprocessing import build_customer_base, prepare_transactions, split_transactions
-
-
-DEFAULT_DATA_PATH = PROJECT_ROOT / "dataset" / "CDNOW_master.txt"
-DEFAULT_OUTPUT_DIR = PROJECT_ROOT / "outputs" / "cdnow_temp"
 
 
 def main() -> None:
@@ -48,17 +37,7 @@ def main() -> None:
     sns.set_theme(style="whitegrid", context="notebook")
 
     raw = load_cdnow(args.data)
-    cfg = PipelineConfig(
-        window=WindowConfig(calib_end=args.calib_end, horizon_days=args.horizon_days),
-        preprocessing=PreprocessingConfig(),
-        layering=LayeringConfig(),
-        segmentation=SegmentationConfig(candidate_k=(2, 3, 4), min_customers_to_cluster=80, min_cluster_size=20),
-        forecasting=ForecastingConfig(
-            min_customers_per_layer_bg=200,
-            min_repeat_customers_per_layer_gg=80,
-            maxiter=250,
-        ),
-    )
+    cfg = build_cdnow_config(args.calib_end, args.horizon_days)
     spec = RunSpec(name="cdnow_hybrid_stratified", segmentation_strategy="hybrid_rfmc", forecast_mode="stratified")
 
     txn = prepare_transactions(raw, cfg.preprocessing)
@@ -107,23 +86,6 @@ def main() -> None:
                 "silhouette",
                 "segment_revenue_separation",
             ]
-        }
-    )
-
-
-def load_cdnow(path: Path) -> pd.DataFrame:
-    raw = pd.read_csv(
-        path,
-        sep=r"\s+",
-        names=["customer_id", "order_date", "cd_quantity", "order_amount"],
-        dtype={"customer_id": str, "order_date": str, "cd_quantity": int, "order_amount": float},
-        engine="python",
-    )
-    return pd.DataFrame(
-        {
-            "customer_id": raw["customer_id"].str.strip(),
-            "order_time": pd.to_datetime(raw["order_date"], format="%Y%m%d"),
-            "order_amount": raw["order_amount"].astype(float),
         }
     )
 

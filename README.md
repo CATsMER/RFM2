@@ -40,7 +40,7 @@ source .venv/bin/activate
 python -m pip install -r requirements.txt
 
 # Run a dependency-light CDNOW smoke check without plots
-python experiments/cdnow_smoke.py
+python experiments/cdnow/smoke.py
 
 # Or use the packaged command after editable install
 python -m pip install -e .
@@ -51,17 +51,17 @@ Full experiment runners:
 
 ```bash
 # CDNOW result tables and visualizations
-python experiments/cdnow_temp_visualization.py \
+python experiments/cdnow/visualization.py \
   --data dataset/CDNOW_master.txt \
   --out outputs/my_run \
   --calib-end 1997-12-31 \
   --horizon-days 181
 
 # For UCI Online Retail, also emit washout and monetary sensitivity tables
-python experiments/online_retail_accuracy.py --run-sensitivity
+python experiments/online_retail/accuracy.py --run-sensitivity
 
 # Screen candidate public datasets
-python experiments/dataset_screening.py
+python experiments/dataset_screening/main.py
 ```
 
 ## Library Usage
@@ -127,7 +127,11 @@ make clean
 ├── sensitivity.py       # Washout and robust-monetary robustness tables
 ├── pipeline.py          # Main orchestrator
 ├── dataset/             # CDNOW demo data and data handling notes
-├── experiments/         # Runnable experiment entry points
+├── experiments/         # Runnable experiments grouped by purpose
+│   ├── cdnow/           # CDNOW smoke, visualization, benchmark, robustness scripts
+│   ├── online_retail/   # UCI Online Retail experiment scripts
+│   ├── dataset_screening/ # Public dataset screening CLI, loaders, runner, report
+│   └── sanity/          # Synthetic route sanity checks
 └── outputs/             # Generated results & plots (gitignored)
 ```
 
@@ -138,7 +142,7 @@ Uses the **CDNOW** e-commerce dataset (~70K transactions) for demonstration. Pla
 Candidate datasets can be screened with:
 
 ```bash
-python experiments/dataset_screening.py
+python experiments/dataset_screening/main.py
 ```
 
 The screening runner keeps raw archives under `dataset/raw/` or existing dataset folders, writes normalized test transactions and per-dataset metrics under `outputs/dataset_screening/<run_id>/`, and maintains `outputs/dataset_screening/latest_manifest.csv`, `latest_screening_summary.csv`, and `latest_dataset_quality_report.csv`. It compares the assumption-routed analysis, the special-case BG/NBD + Gamma-Gamma run, and zero/global/customer-history baselines, then writes a plain-language `dataset_quality_report.md` that separates main evidence, secondary evidence, stress-test datasets, diagnostic-only datasets, and duplicate mirrors. Kaggle and gated dunnhumby sources are skipped with a clear reason unless their archives are already present locally.

@@ -19,10 +19,10 @@ dependencies = [
 ]
 
 [project.scripts]
-clv-cdnow = "experiments.cdnow_temp_visualization:main"
-clv-cdnow-smoke = "experiments.cdnow_smoke:main"
-clv-online-retail = "experiments.online_retail_accuracy:main"
-clv-screen-datasets = "experiments.dataset_screening:main"
+clv-cdnow = "experiments.cdnow.visualization:main"
+clv-cdnow-smoke = "experiments.cdnow.smoke:main"
+clv-online-retail = "experiments.online_retail.accuracy:main"
+clv-screen-datasets = "experiments.dataset_screening.main:main"
 
 [tool.setuptools]
 py-modules = [
@@ -41,4 +41,10 @@ py-modules = [
   "segmentation",
   "sensitivity",
 ]
-packages = ["experiments"]
+packages = [
+  "experiments",
+  "experiments.cdnow",
+  "experiments.dataset_screening",
+  "experiments.online_retail",
+  "experiments.sanity",
+]

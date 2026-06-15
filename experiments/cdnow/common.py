@@ -6,9 +6,9 @@ import pandas as pd
 
 from config import ForecastingConfig, LayeringConfig, PipelineConfig, PreprocessingConfig, SegmentationConfig, WindowConfig
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_DATA_PATH = PROJECT_ROOT / "dataset" / "CDNOW_master.txt"
-DEFAULT_OUTPUT_DIR = PROJECT_ROOT / "outputs" / "cdnow_temp"
+DEFAULT_OUTPUT_DIR = PROJECT_ROOT / "outputs" / "cdnow_baseline"
 
 
 def load_cdnow(path: Path = DEFAULT_DATA_PATH) -> pd.DataFrame:

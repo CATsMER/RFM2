@@ -13,10 +13,10 @@ test:
 	$(PYTHON) -m unittest discover -s tests -v
 
 smoke:
-	$(PYTHON) experiments/cdnow_smoke.py
+	$(PYTHON) experiments/cdnow/smoke.py
 
 run-cdnow:
-	$(PYTHON) experiments/cdnow_temp_visualization.py
+	$(PYTHON) experiments/cdnow/visualization.py
 
 clean:
 	rm -rf __pycache__ experiments/__pycache__ tests/__pycache__ .pytest_cache build dist *.egg-info

@@ -8,12 +8,12 @@ from typing import Any
 
 import numpy as np
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
 from contracts import RunSpec
-from experiments.cdnow_common import DEFAULT_DATA_PATH, build_cdnow_config, load_cdnow
+from experiments.cdnow.common import DEFAULT_DATA_PATH, build_cdnow_config, load_cdnow
 from pipeline import run_from_dataframe
 from preprocessing import build_customer_base, prepare_transactions, split_transactions
 

@@ -27,7 +27,7 @@ Thumbs.db
 outputs/
 
 # Downloaded external datasets
-# Use experiments/online_retail_accuracy.py or experiments/dataset_screening.py to download them again.
+# Use experiments/online_retail/accuracy.py or experiments/dataset_screening/main.py to download them again.
 dataset/online/*.zip
 dataset/online/*.xlsx
 dataset/raw/

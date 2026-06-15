@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -13,8 +12,9 @@ from contracts import RunSpec
 from pipeline import CustomerValuePipeline
 from routed import run_routed_analysis_from_dataframe
 
-from experiments.screening_loaders import DatasetUnavailable
-from experiments.screening_specs import DatasetSpec
+from experiments.dataset_screening.availability import DatasetUnavailable
+from experiments.dataset_screening.specs import DatasetSpec
+from experiments.reporting import jsonable as _jsonable
 
 def run_pipeline_for_dataset(
     *,
@@ -191,23 +191,3 @@ def _flat_metrics(metrics: dict[str, object]) -> dict[str, object]:
         if isinstance(value, (str, int, float, np.integer, np.floating)) or value is None:
             flat[key] = value
     return flat
-
-def _jsonable(value: object) -> object:
-    if isinstance(value, pd.DataFrame):
-        return [_jsonable(record) for record in value.to_dict(orient="records")]
-    if isinstance(value, pd.Series):
-        return _jsonable(value.to_dict())
-    if isinstance(value, dict):
-        return {str(key): _jsonable(item) for key, item in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [_jsonable(item) for item in value]
-    if isinstance(value, pd.Timestamp):
-        return value.isoformat()
-    if isinstance(value, (np.integer, np.floating)):
-        return value.item()
-    try:
-        if pd.isna(value):
-            return None
-    except TypeError:
-        pass
-    return value

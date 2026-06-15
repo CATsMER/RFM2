@@ -8,25 +8,15 @@ from pathlib import Path
 
 import pandas as pd
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
-from experiments.screening_loaders import (  # noqa: E402,F401
-    DatasetUnavailable,
-    ensure_dataset_available,
-    load_dataset,
-    load_dunnhumby_complete_journey,
-    load_olist,
-)
-from experiments.screening_report import build_dataset_quality_report, _quality_report_markdown  # noqa: E402
-from experiments.screening_runner import (  # noqa: E402,F401
-    _clean_screening_transactions,
-    _limit_customers,
-    infer_window,
-    run_pipeline_for_dataset,
-)
-from experiments.screening_specs import DATASETS, OUTPUT_ROOT  # noqa: E402
+from experiments.dataset_screening.availability import DatasetUnavailable, ensure_dataset_available  # noqa: E402
+from experiments.dataset_screening.loaders import load_dataset  # noqa: E402
+from experiments.dataset_screening.report import build_dataset_quality_report, _quality_report_markdown  # noqa: E402
+from experiments.dataset_screening.runner import _clean_screening_transactions, _limit_customers, run_pipeline_for_dataset  # noqa: E402
+from experiments.dataset_screening.specs import DATASETS, OUTPUT_ROOT  # noqa: E402
 
 
 def main() -> None:

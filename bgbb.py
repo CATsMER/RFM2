@@ -1,15 +1,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any
-
 import numpy as np
 import pandas as pd
 from scipy.optimize import minimize
 from scipy.special import betaln, logsumexp
 
 from config import PipelineConfig
-from contracts import FORECAST_COLS, ForecastOutput, RunResult, RunSpec, assert_schema
+from contracts import FORECAST_COLS, ForecastOutput, RunResult, RunSpec
 from evaluation import evaluate_run
 from forecasting import Forecaster
 from layering import LayerAssigner

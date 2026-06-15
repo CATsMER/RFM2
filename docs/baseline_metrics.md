@@ -22,7 +22,7 @@ This file records the reproducible post-cleanup baseline for the customer value 
 ```bash
 cd RFM2
 .venv/bin/python -m pip install -r requirements.txt
-.venv/bin/python experiments/cdnow_temp_visualization.py --out outputs/cdnow_baseline
+.venv/bin/python experiments/cdnow/visualization.py --out outputs/cdnow_baseline
 .venv/bin/python -m unittest discover -s tests -v
 ```
 

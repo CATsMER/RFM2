@@ -3,11 +3,9 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-import zipfile
 from pathlib import Path
-from urllib.request import urlretrieve
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 if str(PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(PROJECT_ROOT))
 
@@ -17,11 +15,8 @@ from config import ForecastingConfig, LayeringConfig, PipelineConfig, Segmentati
 from contracts import RunSpec
 from pipeline import CustomerValuePipeline
 from sensitivity import run_monetary_sensitivity, run_washout_sensitivity
-
-
-UCI_ONLINE_RETAIL_URL = "https://archive.ics.uci.edu/static/public/352/online+retail.zip"
-DEFAULT_ZIP_PATH = PROJECT_ROOT / "dataset" / "online" / "online_retail_uci.zip"
-DEFAULT_OUT_DIR = PROJECT_ROOT / "outputs" / "online_retail_accuracy"
+from experiments.online_retail.common import DEFAULT_OUT_DIR, DEFAULT_ZIP_PATH, download_if_missing, limit_customers, load_uci_online_retail
+from experiments.reporting import jsonable as _jsonable
 
 
 def main() -> None:
@@ -37,12 +32,9 @@ def main() -> None:
     args = parser.parse_args()
 
     args.out.mkdir(parents=True, exist_ok=True)
-    _download_if_missing(args.zip)
+    download_if_missing(args.zip)
 
-    raw = load_uci_online_retail(args.zip)
-    if args.limit_customers is not None:
-        keep = sorted(raw["customer_id"].drop_duplicates())[: args.limit_customers]
-        raw = raw.loc[raw["customer_id"].isin(keep)].copy()
+    raw = limit_customers(load_uci_online_retail(args.zip), args.limit_customers)
 
     specs = [
         (
@@ -140,58 +132,12 @@ def main() -> None:
     print(f"outputs={args.out}")
 
 
-def load_uci_online_retail(zip_path: Path) -> pd.DataFrame:
-    with zipfile.ZipFile(zip_path) as archive:
-        with archive.open("Online Retail.xlsx") as excel_file:
-            raw = pd.read_excel(excel_file, engine="openpyxl")
-
-    data = raw.dropna(subset=["CustomerID", "InvoiceNo", "InvoiceDate", "Quantity", "UnitPrice"]).copy()
-    data["line_amount"] = data["Quantity"].astype(float) * data["UnitPrice"].astype(float)
-    data = data.loc[data["line_amount"] > 0].copy()
-    orders = (
-        data.groupby(["CustomerID", "InvoiceNo"], as_index=False)
-        .agg(order_time=("InvoiceDate", "min"), order_amount=("line_amount", "sum"))
-        .copy()
-    )
-    orders["customer_id"] = orders["CustomerID"].astype(int).astype(str)
-    orders = orders.loc[:, ["customer_id", "order_time", "order_amount"]]
-    orders = orders.sort_values(["order_time", "customer_id"], kind="mergesort").reset_index(drop=True)
-    return orders
-
-
-def _download_if_missing(path: Path) -> None:
-    if path.exists():
-        return
-    path.parent.mkdir(parents=True, exist_ok=True)
-    print(f"downloading {UCI_ONLINE_RETAIL_URL} -> {path}", flush=True)
-    urlretrieve(UCI_ONLINE_RETAIL_URL, path)
-
-
 def _flat_metrics(metrics: dict[str, object]) -> dict[str, object]:
     flat: dict[str, object] = {}
     for key, value in metrics.items():
         if isinstance(value, (str, int, float)) or value is None:
             flat[key] = value
     return flat
-
-
-def _jsonable(value: object) -> object:
-    if isinstance(value, pd.DataFrame):
-        return [_jsonable(record) for record in value.to_dict(orient="records")]
-    if isinstance(value, pd.Series):
-        return _jsonable(value.to_dict())
-    if isinstance(value, dict):
-        return {str(key): _jsonable(item) for key, item in value.items()}
-    if isinstance(value, (list, tuple)):
-        return [_jsonable(item) for item in value]
-    if isinstance(value, pd.Timestamp):
-        return value.isoformat()
-    try:
-        if pd.isna(value):
-            return None
-    except TypeError:
-        pass
-    return value
 
 
 if __name__ == "__main__":

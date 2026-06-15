@@ -3,6 +3,8 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
+from experiments.reporting import as_float as _as_float
+
 def build_dataset_quality_report(summary: pd.DataFrame) -> pd.DataFrame:
     if summary.empty:
         return pd.DataFrame()
@@ -193,10 +195,3 @@ def _quality_report_markdown(report: pd.DataFrame) -> str:
     )
     return "\n".join(lines) + "\n"
 
-
-def _as_float(value: object) -> float:
-    try:
-        numeric = float(value)
-    except (TypeError, ValueError):
-        return float("nan")
-    return numeric if np.isfinite(numeric) else float("nan")

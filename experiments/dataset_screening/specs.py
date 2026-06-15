@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DATASET_ROOT = PROJECT_ROOT / "dataset"
 RAW_ROOT = DATASET_ROOT / "raw"
 OUTPUT_ROOT = PROJECT_ROOT / "outputs" / "dataset_screening"

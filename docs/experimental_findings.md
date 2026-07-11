@@ -131,15 +131,33 @@ Third, the washout run shows why assumption-aware diagnostics matter. When possi
 
 The classic model is still strong: it remains best for Spearman ranking under both origin policies and best for top-k targeting in the cohort-first run. The claim should stay measured.
 
+## Real-data route validation
+
+A real-data route validation runner now checks the route family beyond synthetic sanity cases. The thesis-facing interpretation is selective: Route A, Route F and Route E are the main route evidence; Route B, C and D are retained as boundary checks.
+
+| Route role | Scenario | Main result | Interpretation |
+| --- | --- | --- | --- |
+| Route A standard CLV | CDNOW standard orders | RFMC standard route reduces MAE revenue from 41.22 to 21.50 relative to customer-history baseline | Stable main empirical route |
+| Route F discrete time | CDNOW weekly incidence panel | BG/BB reduces MAE revenue from 22.68 to 20.33 and improves RepeatAUC from 0.747 to 0.801 relative to Route A | Strongest non-standard predictive route |
+| Route E order granularity | UCI invoice aggregation vs line-item proxy | Invoice aggregation improves MAE revenue from 721.31 to 564.83 and RevenueCapture@10% from 0.338 to 0.552 | Strong diagnostic evidence for order construction |
+
+Boundary results:
+
+- Route B robust monetary is triggered on a high-tail UCI customer slice, but the current winsorized route does not beat the customer-history baseline.
+- Route C sparse-repeat hurdle runs on a CDNOW one-order customer slice, but repeat AUC is close to 0.50.
+- Route D left-censoring fallback is triggered under a UCI 90-day washout stress test and is useful mainly for strict-origin reporting.
+
+The useful claim is not that every route improves prediction. The useful claim is that the framework can separate predictive routes, data diagnostics and boundary cases instead of treating every transaction table as clean input for one model.
+
 ## What we can claim
 
 The current evidence supports this claim:
 
-> Across CDNOW robustness checks and a second Online Retail benchmark, RFMC relative segment calibration improves over uncalibrated RFMC and simple customer-history baselines, while remaining competitive rather than universally dominant against classic BG/NBD + Gamma-Gamma.
+> Across CDNOW robustness checks, a second Online Retail benchmark and real-data route validation, the framework improves over uncalibrated RFMC and simple customer-history baselines in the main evidence chain, while Route F and Route E show clear value for non-standard data conditions. The framework remains competitive rather than universally dominant against classic BG/NBD + Gamma-Gamma.
 
 A slightly longer thesis-style version:
 
-> The proposed framework improves CLV modelling by combining assumption-aware diagnostics, lifecycle layering, RFMC segmentation, and conservative segment-level calibration. On CDNOW, RFMC calibration consistently improves over the uncalibrated RFMC pipeline and simple customer-history baselines across sensitivity settings. On Online Retail, it also beats the customer-history baseline under both origin policies and improves over uncalibrated RFMC under cohort-first origin. The framework remains competitive with the classic BG/NBD + Gamma-Gamma model, but does not uniformly outperform it on all predictive and ranking metrics.
+> The proposed framework improves CLV modelling by combining assumption-aware diagnostics, lifecycle layering, RFMC segmentation, conservative segment-level calibration and selected routed alternatives. On CDNOW, RFMC calibration consistently improves over the uncalibrated RFMC pipeline and simple customer-history baselines across sensitivity settings. On Online Retail, it also beats the customer-history baseline under both origin policies and improves over uncalibrated RFMC under cohort-first origin. The route validation study adds two focused findings: BG/BB is useful when the data is represented as discrete purchase incidence, and order-granularity errors materially damage CLV prediction. The framework remains competitive with the classic BG/NBD + Gamma-Gamma model, but does not uniformly outperform it on all predictive and ranking metrics.
 
 ## What we should not claim
 
@@ -148,6 +166,7 @@ Avoid these claims:
 - “The proposed model is universally more accurate than BG/NBD + Gamma-Gamma.”
 - “RFMC alone improves forecasting accuracy.”
 - “The method beats all simple and classic methods on all metrics.”
+- “Every route in the family improves predictive performance.”
 
 The evidence does not support those statements. RFMC only becomes useful for prediction when the segment information is used in the conservative relative calibration step.
 
@@ -187,6 +206,11 @@ cd RFM2
 .venv/bin/python experiments/online_retail/second_dataset_benchmark.py \
   --out outputs/online_retail_second_dataset_benchmark
 
+# Real-data route validation
+.venv/bin/python experiments/route_validation/real_data_route_validation.py \
+  --out outputs/route_validation_real_data \
+  --maxiter 120
+
 # Test suite
 .venv/bin/python -m unittest discover -s tests -v
 ```
@@ -197,3 +221,4 @@ Generated reports:
 - `outputs/cdnow_segment_calibration_benchmark/benchmark_report.md`
 - `outputs/cdnow_rfmc_robustness/robustness_report.md`
 - `outputs/online_retail_second_dataset_benchmark/benchmark_report.md`
+- `outputs/route_validation_real_data/route_validation_report.md`

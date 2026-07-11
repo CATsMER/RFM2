@@ -1,4 +1,4 @@
-.PHONY: install install-editable test smoke run-cdnow clean
+.PHONY: install install-editable test smoke run-cdnow route-validation demo clean
 
 PYTHON ?= .venv/bin/python
 PIP ?= .venv/bin/pip
@@ -17,6 +17,12 @@ smoke:
 
 run-cdnow:
 	$(PYTHON) experiments/cdnow/visualization.py
+
+route-validation:
+	$(PYTHON) experiments/route_validation/real_data_route_validation.py
+
+demo:
+	$(PYTHON) demo/run_project_demo.py --recording
 
 clean:
 	rm -rf __pycache__ experiments/__pycache__ tests/__pycache__ .pytest_cache build dist *.egg-info

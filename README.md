@@ -62,6 +62,12 @@ python experiments/online_retail/accuracy.py --run-sensitivity
 
 # Screen candidate public datasets
 python experiments/dataset_screening/main.py
+
+# Validate routed alternatives on real-data stress scenarios
+python experiments/route_validation/real_data_route_validation.py
+
+# Build a recording-friendly demo package from live smoke output and prepared evidence
+python demo/run_project_demo.py --recording
 ```
 
 ## Library Usage
@@ -104,6 +110,7 @@ python -m unittest discover -s tests -v
 # Convenience wrappers
 make test
 make smoke
+make demo
 make clean
 ```
 
@@ -131,6 +138,7 @@ make clean
 │   ├── cdnow/           # CDNOW smoke, visualization, benchmark, robustness scripts
 │   ├── online_retail/   # UCI Online Retail experiment scripts
 │   ├── dataset_screening/ # Public dataset screening CLI, loaders, runner, report
+│   ├── route_validation/  # Real-data routed-family validation scenarios
 │   └── sanity/          # Synthetic route sanity checks
 └── outputs/             # Generated results & plots (gitignored)
 ```

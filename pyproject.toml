@@ -22,6 +22,7 @@ dependencies = [
 clv-cdnow = "experiments.cdnow.visualization:main"
 clv-cdnow-smoke = "experiments.cdnow.smoke:main"
 clv-online-retail = "experiments.online_retail.accuracy:main"
+clv-route-validation = "experiments.route_validation.real_data_route_validation:main"
 clv-screen-datasets = "experiments.dataset_screening.main:main"
 
 [tool.setuptools]
@@ -46,5 +47,6 @@ packages = [
   "experiments.cdnow",
   "experiments.dataset_screening",
   "experiments.online_retail",
+  "experiments.route_validation",
   "experiments.sanity",
 ]
